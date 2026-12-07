@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="opschief-build" content="2026-11-20.2">
+<meta name="opschief-build" content="2026-12-07.1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Paper Desk">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -133,11 +133,14 @@ var NY='America/New_York', BER='Europe/Berlin';
 var REFRESH_MS=60000;
 var K_SET='opschiefDesk.settings.v1', K_CACHE='opschiefDesk.lastGood.v1', K_PREF='opschiefDesk.prefs.v1';
 var DEFAULT_URL='./ledger.json';
-var BUILD='2026-11-20.2';
+var BUILD='2026-12-07.1';
 // Published home of the app. Used only when this page was opened outside a web address (file, preview, about:blank).
 var HOME_APP='https://gi11y93.github.io/opschief-desk/';
 var UPDATE_MS=600000;
 var DEFAULT_CALLERS=['FOUNDRY','COMPASS','JACK'];
+// Date-based callers (mirrors callers_for(session) in calls.py). Sessions before 2026-12-08: FOUNDRY, COMPASS, JACK.
+// Sessions from 2026-12-08 on: FOUNDRY and JACK only (Connor, 7 Dec 2026 16:07 and 22:21 Berlin).
+var TWO_CALLER_FROM='2026-12-08', DROPPED_CALLER='COMPASS';
 // Pinned rules (R5-R8). Only Connor changes them.
 var SLIP_C=1;            // $0.01 per share, against you
 var FEES_C=0;            // commission $0
@@ -199,6 +202,11 @@ function validate(obj){
 
 // ---------- engine ----------
 function callersOf(d){var c=d.rules&&Array.isArray(d.rules.callers)?d.rules.callers.filter(function(x){return typeof x==='string'&&x}):[];return c.length?c:DEFAULT_CALLERS.slice()}
+function callersFor(d,date){
+  var c=callersOf(d);
+  if(isDateStr(date)&&date>=TWO_CALLER_FROM)c=c.filter(function(x){return x!==DROPPED_CALLER});
+  return c;
+}
 function consensus(r,callers){
   var calls=r.calls&&typeof r.calls==='object'?r.calls:{};
   var up=0,dn=0;callers.forEach(function(c){if(calls[c]==='UP')up++;else if(calls[c]==='DOWN')dn++});
@@ -216,6 +224,7 @@ function analyze(d,nowMs){
   function add(row,code,sev,msg){flags.push({date:row.r.date||'(no date)',code:code,sev:sev,msg:msg,idx:row.i})}
   rows.forEach(function(row){
     var r=row.r,date=isDateStr(r.date)?r.date:null,res={r:r,flags:[],actualC:null,unrealC:null,eqBefore:eqC};
+    var rc=callersFor(d,date);res.callers=rc;
     var nf=flags.length;
     var key=(r.date||'')+'|'+(r.ticker||'');
     if(seen[key])add(row,'DUPLICATE','serious','Second row for '+(r.date||'?')+' '+(r.ticker||'?'));
@@ -225,8 +234,8 @@ function analyze(d,nowMs){
     if(!r.calls_locked_at||isNaN(lock))add(row,'NO_LOCK_TIME','warning','calls_locked_at missing or not a timestamp');
     else if(date&&lock>=nyToUtc(date,LOCK_ET))add(row,'LATE_CALLS','critical','Calls locked '+berlin(lock)+' ('+hhmm(lock,NY)+' ET), at or after 09:30 ET: possible lookahead');
     var calls=r.calls&&typeof r.calls==='object'?r.calls:{};
-    callers.forEach(function(c){var v=calls[c];if(v!=='UP'&&v!=='DOWN')add(row,'NO_CALL','warning',c+' has no UP/DOWN call ('+(v==null?'missing':JSON.stringify(v))+')')});
-    var cons=consensus(r,callers),side=sideOf(r.action),st=r.status;
+    rc.forEach(function(c){var v=calls[c];if(v!=='UP'&&v!=='DOWN')add(row,'NO_CALL','warning',c+' has no UP/DOWN call ('+(v==null?'missing':JSON.stringify(v))+')')});
+    var cons=consensus(r,rc),side=sideOf(r.action),st=r.status;
     res.uni=cons.uni;
     if(side&&!cons.uni)add(row,'NO_CONSENSUS_TRADE','critical',r.action+' taken without a unanimous call ('+cons.up+' UP / '+cons.dn+' DOWN)');
     if(side&&cons.uni&&side!==cons.uni)add(row,'WRONG_SIDE','critical',r.action+' against a unanimous '+(cons.uni>0?'UP':'DOWN')+' call');
@@ -268,7 +277,7 @@ function analyze(d,nowMs){
     });
     return {eqC:e,pnlC:e-startC,trades:t,wins:w,per:per};
   }
-  var rule=sim(function(r){return consensus(r,callers).uni});
+  var rule=sim(function(r){return consensus(r,callersFor(d,r.date)).uni});
   rule.per.forEach(function(q){q.x.ruleC=q.p});
   var actualRealC=eqC-startC;
   // execution gap on the same window: actual closed P&L in window minus rule replay
@@ -278,11 +287,11 @@ function analyze(d,nowMs){
   var base=[{name:'Actual (ledger fills)',eqC:eqC,pnlC:actualRealC,trades:closed.length,wins:closed.filter(function(c){return c.actualC>0}).length,actual:true},
     Object.assign({name:'Unanimous rule (replayed on refs)'},rule),
     Object.assign({name:'Always long'},sim(function(){return 1})),
-    Object.assign({name:'Majority 2 of 3'},sim(function(r){var c=consensus(r,callers),need=Math.floor(callers.length/2)+1;return c.up>=need?1:(c.dn>=need?-1:0)}))];
+    Object.assign({name:'Majority 2 of 3'},sim(function(r){var rcl=callersFor(d,r.date),c=consensus(r,rcl),need=Math.floor(rcl.length/2)+1;return c.up>=need?1:(c.dn>=need?-1:0)}))];
   callers.forEach(function(c){base.push(Object.assign({name:c+' alone'},sim(function(r){var v=r.calls&&r.calls[c];return v==='UP'?1:(v==='DOWN'?-1:0)})))});
   // caller hit rates
   var thr=d.rules&&isNum(d.rules.hit_threshold)?d.rules.hit_threshold:0.01;
-  var hits=callers.map(function(c){var h=0,n=0,flat=0,none=0;win.forEach(function(x){var v=x.r.calls&&x.r.calls[c],mv=x.r.close_ref-x.r.open_ref;if(v!=='UP'&&v!=='DOWN'){none++;return}if(Math.abs(mv)<=thr+1e-9){flat++;return}n++;if((v==='UP'&&mv>0)||(v==='DOWN'&&mv<0))h++});return {c:c,h:h,n:n,flat:flat,none:none}});
+  var hits=callers.map(function(c){var h=0,n=0,flat=0,none=0;win.forEach(function(x){if(callersFor(d,x.r.date).indexOf(c)<0)return;var v=x.r.calls&&x.r.calls[c],mv=x.r.close_ref-x.r.open_ref;if(v!=='UP'&&v!=='DOWN'){none++;return}if(Math.abs(mv)<=thr+1e-9){flat++;return}n++;if((v==='UP'&&mv>0)||(v==='DOWN'&&mv<0))h++});return {c:c,h:h,n:n,flat:flat,none:none}});
   // stale
   var stale=staleCheck(d,out,nowMs,today);
   return {callers:callers,startC:startC,eqC:eqC,realC:actualRealC,closed:closed,open:open,rows:out,flags:flags,gapC:gapC,windowN:win.length,base:base,hits:hits,stale:stale,today:today,thr:thr};
@@ -391,7 +400,7 @@ function render(){
   A.rows.slice().reverse().forEach(function(x){
     var r=x.r,c=r.calls||{};
     ss+='<div class="sess" data-testid="session" data-date="'+esc(r.date)+'"><div class="t"><span>'+esc(r.date)+' <span class="tag">'+esc(r.action||'?')+'</span><span class="tag">'+esc(r.status||'?')+'</span></span><span class="'+cls(x.actualC||x.unrealC||0)+'">'+(x.actualC!=null?usd(x.actualC,true):(x.unrealC!=null?usd(x.unrealC,true)+' open':''))+'</span></div>';
-    ss+='<div class="d">'+A.callers.map(function(k){return esc(k)+' '+esc(c[k]||'—')}).join(' · ')+'</div>';
+    ss+='<div class="d">'+(x.callers||A.callers).map(function(k){return esc(k)+' '+esc(c[k]||'—')}).join(' · ')+'</div>';
     ss+='<div class="d">Locked '+berlin(iso(r.calls_locked_at))+' · refs '+(isNum(r.open_ref)?usd(cents(r.open_ref)):'—')+' → '+(isNum(r.close_ref)?usd(cents(r.close_ref)):'—')+'</div>';
     if(sideOf(r.action))ss+='<div class="d">'+(r.shares!=null?esc(r.shares)+' sh':'')+' · in '+(isNum(r.entry_price)?usd(cents(r.entry_price)):'—')+' '+berlinT(iso(r.entry_time))+(r.status==='CLOSED'?' · out '+(isNum(r.exit_price)?usd(cents(r.exit_price)):'—')+' '+berlinT(iso(r.exit_time)):'')+'</div>';
     if(x.actualC!=null||x.ruleC!=null)ss+='<div class="d">App P&amp;L '+(x.actualC!=null?usd(x.actualC,true):'—')+' · ledger pnl '+(isNum(r.pnl)?usd(cents(r.pnl),true):'—')+' · rule '+(x.ruleC!=null?usd(x.ruleC,true):'no trade')+' · gap '+(x.gapC!=null?usd(x.gapC,true):'—')+'</div>';
