@@ -24,7 +24,7 @@
         "sizing": "whole shares, floor(equity / entry price), long or short, no leverage",
         "hit_threshold": 0.01
     },
-    "updated_at": "2026-12-07T14:34:57Z",
+    "updated_at": "2026-12-07T21:01:29Z",
     "sessions": [
         {
             "date": "2026-11-20",
@@ -227,7 +227,9 @@
             "action": "NO_TRADE",
             "status": "NO_TRADE",
             "open_ref": 174.96,
-            "spy_open_ref": 722.29
+            "spy_open_ref": 722.29,
+            "close_ref": 177.37,
+            "spy_close_ref": 720.72
         }
     ]
 }
