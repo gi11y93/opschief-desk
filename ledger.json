@@ -24,7 +24,7 @@
         "sizing": "whole shares, floor(equity / entry price), long or short, no leverage",
         "hit_threshold": 0.01
     },
-    "updated_at": "2026-12-15T14:41:12Z",
+    "updated_at": "2026-12-15T20:59:52Z",
     "sessions": [
         {
             "date": "2026-11-20",
@@ -314,7 +314,9 @@
             "bid_0932": "UNKNOWN",
             "ask_0932": "UNKNOWN",
             "quote_0932_note": "UNKNOWN: no free source gives a historical NBBO for a past 09:32 ET on this box. Nasdaq.com and Yahoo free endpoints show only the current quote; paid tick/quote history (e.g. Databento, Polygon) is not set up. No quote invented.",
-            "spy_open_ref": 701.31
+            "spy_open_ref": 701.31,
+            "close_ref": 178.1,
+            "spy_close_ref": 690.71
         }
     ]
 }
