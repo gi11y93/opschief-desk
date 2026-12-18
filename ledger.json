@@ -31,7 +31,7 @@
         "sizing": "whole shares, floor(equity / entry price), long or short, no leverage",
         "hit_threshold": 0.01
     },
-    "updated_at": "2026-12-18T16:07:13Z",
+    "updated_at": "2026-12-18T16:37:23Z",
     "sessions": [
         {
             "date": "2026-11-20",
@@ -393,9 +393,9 @@
             "shares": 102,
             "entry_price": 194.72,
             "entry_time": "2026-12-18T14:32:00Z",
-            "mark": 205.07,
-            "mark_time": "2026-12-18T16:07:00Z",
-            "spy_mark": 724.76
+            "mark": 204.48,
+            "mark_time": "2026-12-18T16:37:00Z",
+            "spy_mark": 726.59
         }
     ]
 }
