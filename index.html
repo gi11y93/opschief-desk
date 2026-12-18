@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="opschief-build" content="2026-12-07.1">
+<meta name="opschief-build" content="2026-12-18.1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Paper Desk">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -133,7 +133,7 @@ var NY='America/New_York', BER='Europe/Berlin';
 var REFRESH_MS=60000;
 var K_SET='opschiefDesk.settings.v1', K_CACHE='opschiefDesk.lastGood.v1', K_PREF='opschiefDesk.prefs.v1';
 var DEFAULT_URL='./ledger.json';
-var BUILD='2026-12-07.1';
+var BUILD='2026-12-18.1';
 // Published home of the app. Used only when this page was opened outside a web address (file, preview, about:blank).
 var HOME_APP='https://gi11y93.github.io/opschief-desk/';
 var UPDATE_MS=600000;
@@ -202,6 +202,14 @@ function validate(obj){
 
 // ---------- engine ----------
 function callersOf(d){var c=d.rules&&Array.isArray(d.rules.callers)?d.rules.callers.filter(function(x){return typeof x==='string'&&x}):[];return c.length?c:DEFAULT_CALLERS.slice()}
+// Date-effective paper capital adjustments (account.capital_adjustments), e.g. Connor 18 Dec 2026:
+// raise the paper account to $20,000 from the 18 Dec session. Capital, never trading P&L.
+function adjustmentsOf(d){
+  var a=d.account&&Array.isArray(d.account.capital_adjustments)?d.account.capital_adjustments:[];
+  return a.filter(function(x){return x&&typeof x==='object'&&isDateStr(x.date)&&isNum(x.amount)})
+    .map(function(x){return {date:x.date,amtC:cents(x.amount),note:typeof x.note==='string'?x.note:''}})
+    .sort(function(p,q){return p.date<q.date?-1:(p.date>q.date?1:0)});
+}
 function callersFor(d,date){
   var c=callersOf(d);
   if(isDateStr(date)&&date>=TWO_CALLER_FROM)c=c.filter(function(x){return x!==DROPPED_CALLER});
@@ -221,9 +229,13 @@ function analyze(d,nowMs){
   var rows=d.sessions.map(function(r,i){return {r:(r&&typeof r==='object')?r:{},i:i}});
   rows.sort(function(a,b){var x=String(a.r.date||''),y=String(b.r.date||'');return x<y?-1:(x>y?1:a.i-b.i)});
   var flags=[],seen={},eqC=startC,closed=[],open=[],out=[];
+  var pendAdj=adjustmentsOf(d),adjApplied=[],capC=0,tradeC=0;
+  function applyAdj(pred){var keep=[];pendAdj.forEach(function(a){if(pred(a)){eqC+=a.amtC;capC+=a.amtC;adjApplied.push(a)}else keep.push(a)});pendAdj=keep}
   function add(row,code,sev,msg){flags.push({date:row.r.date||'(no date)',code:code,sev:sev,msg:msg,idx:row.i})}
   rows.forEach(function(row){
-    var r=row.r,date=isDateStr(r.date)?r.date:null,res={r:r,flags:[],actualC:null,unrealC:null,eqBefore:eqC};
+    var r=row.r,date=isDateStr(r.date)?r.date:null;
+    if(date)applyAdj(function(a){return a.date<=date});
+    var res={r:r,flags:[],actualC:null,unrealC:null,eqBefore:eqC};
     var rc=callersFor(d,date);res.callers=rc;
     var nf=flags.length;
     var key=(r.date||'')+'|'+(r.ticker||'');
@@ -257,7 +269,7 @@ function analyze(d,nowMs){
       if(st==='CLOSED'&&okSh&&okEnt&&okExt){
         res.actualC=side*sh*(cents(r.exit_price)-cents(r.entry_price))-FEES_C;
         if(isNum(r.pnl)&&Math.abs(r.pnl*100-res.actualC)>1+1e-6)add(row,'PNL_MISMATCH','serious','Ledger pnl '+usd(cents(r.pnl),true)+' vs app '+usd(res.actualC,true));
-        eqC+=res.actualC;closed.push(res);
+        eqC+=res.actualC;tradeC+=res.actualC;closed.push(res);
       }
       if(st==='OPEN'&&okSh&&okEnt){
         if(isNum(r.mark))res.unrealC=side*sh*(cents(r.mark)-cents(r.entry_price));
@@ -266,20 +278,24 @@ function analyze(d,nowMs){
     }
     res.flags=flags.slice(nf);res.eqAfter=eqC;out.push(res);
   });
+  applyAdj(function(a){return a.date<=today});
   // rule replay (execution gap) + baselines over the same window
   var win=out.filter(function(x){return isNum(x.r.open_ref)&&isNum(x.r.close_ref)&&(x.r.status==='CLOSED'||x.r.status==='NO_TRADE')&&!x.flags.some(function(f){return f.code==='DUPLICATE'})});
   function sim(dirFn){
-    var e=startC,t=0,w=0,per=[];
+    var e=startC,t=0,w=0,per=[],pend=adjApplied.slice(),capS=0;
     win.forEach(function(x){
-      var dir=dirFn(x.r),p=null;
+      var dir=dirFn(x.r),p=null,keep=[];
+      pend.forEach(function(a){if(a.date<=String(x.r.date)){e+=a.amtC;capS+=a.amtC}else keep.push(a)});pend=keep;
       if(dir){var en=cents(x.r.open_ref)+dir*SLIP_C,ex=cents(x.r.close_ref)-dir*SLIP_C,sh=Math.floor(e/en);p=dir*sh*(ex-en);e+=p;t++;if(p>0)w++}
       per.push({x:x,p:p});
     });
-    return {eqC:e,pnlC:e-startC,trades:t,wins:w,per:per};
+    pend.forEach(function(a){e+=a.amtC;capS+=a.amtC});
+    return {eqC:e,pnlC:e-startC-capS,trades:t,wins:w,per:per};
   }
   var rule=sim(function(r){return consensus(r,callersFor(d,r.date)).uni});
   rule.per.forEach(function(q){q.x.ruleC=q.p});
-  var actualRealC=eqC-startC;
+  var actualRealC=tradeC; // trading P&L only; capital adjustments are not profit
+  var adjTotalC=adjApplied.reduce(function(t,a){return t+a.amtC},0);
   // execution gap on the same window: actual closed P&L in window minus rule replay
   var actualWinC=0;win.forEach(function(x){if(x.actualC!=null)actualWinC+=x.actualC});
   var gapC=actualWinC-rule.pnlC;
@@ -294,7 +310,7 @@ function analyze(d,nowMs){
   var hits=callers.map(function(c){var h=0,n=0,flat=0,none=0;win.forEach(function(x){if(callersFor(d,x.r.date).indexOf(c)<0)return;var v=x.r.calls&&x.r.calls[c],mv=x.r.close_ref-x.r.open_ref;if(v!=='UP'&&v!=='DOWN'){none++;return}if(Math.abs(mv)<=thr+1e-9){flat++;return}n++;if((v==='UP'&&mv>0)||(v==='DOWN'&&mv<0))h++});return {c:c,h:h,n:n,flat:flat,none:none}});
   // stale
   var stale=staleCheck(d,out,nowMs,today);
-  return {callers:callers,startC:startC,eqC:eqC,realC:actualRealC,closed:closed,open:open,rows:out,flags:flags,gapC:gapC,windowN:win.length,base:base,hits:hits,stale:stale,today:today,thr:thr};
+  return {adj:adjApplied,adjC:adjTotalC,capInC:startC+adjTotalC,callers:callers,startC:startC,eqC:eqC,realC:actualRealC,closed:closed,open:open,rows:out,flags:flags,gapC:gapC,windowN:win.length,base:base,hits:hits,stale:stale,today:today,thr:thr};
 }
 
 function staleCheck(d,out,now,today){
@@ -425,11 +441,19 @@ function buildSeries(d,A){
   var pts=[{date:isDateStr(d.account.start_date)?d.account.start_date:(A.rows[0]&&A.rows[0].r.date)||A.today,v:A.startC,label:'Start',start:true}];
   var first=A.rows[0]&&A.rows[0].r,spyOpen=first&&isNum(first.spy_open_ref)&&first.spy_open_ref>0?first.spy_open_ref:null;
   pts[0].spy=spyOpen?A.startC:null;
+  var pend=(A.adj||[]).slice(),prevV=A.startC,spyLast=pts[0].spy,spyCapC=0;
+  function adjUpTo(dt){var keep=[],sum=0;pend.forEach(function(a){if(a.date<=dt)sum+=a.amtC;else keep.push(a)});pend=keep;return sum}
+  function step(dt){var s=adjUpTo(dt);if(s){prevV+=s;spyCapC+=s;if(spyLast!=null)spyLast+=s;pts.push({date:dt,v:prevV,spy:spyLast,label:'Capital adjustment '+usd(s,true),adj:true})}}
   A.rows.forEach(function(x){var r=x.r,closedOut=(r.status==='CLOSED'||r.status==='NO_TRADE')&&isNum(r.close_ref);
-    if(closedOut)pts.push({date:r.date,v:x.eqAfter,spy:spyOpen&&isNum(r.spy_close_ref)?A.startC*r.spy_close_ref/spyOpen:null,label:r.date,close:nyToUtc(r.date,exitEt(r))});
-    else if(r.status==='OPEN'&&x.unrealC!=null)pts.push({date:r.date,v:x.eqBefore+x.unrealC,spy:spyOpen&&isNum(r.spy_mark)?A.startC*r.spy_mark/spyOpen:null,label:'Now',live:true,close:iso(r.mark_time)});
+    var plotted=closedOut||(r.status==='OPEN'&&x.unrealC!=null);
+    if(plotted&&isDateStr(r.date))step(r.date);
+    if(closedOut){pts.push({date:r.date,v:x.eqAfter,spy:spyOpen&&isNum(r.spy_close_ref)?A.startC*r.spy_close_ref/spyOpen+spyCapC:null,label:r.date,close:nyToUtc(r.date,exitEt(r))});prevV=x.eqAfter;if(spyOpen&&isNum(r.spy_close_ref))spyLast=A.startC*r.spy_close_ref/spyOpen+spyCapC}
+    else if(r.status==='OPEN'&&x.unrealC!=null){pts.push({date:r.date,v:x.eqBefore+x.unrealC,spy:spyOpen&&isNum(r.spy_mark)?A.startC*r.spy_mark/spyOpen+spyCapC:null,label:'Now',live:true,close:iso(r.mark_time)});prevV=x.eqBefore+x.unrealC}
   });
-  return {pts:pts,hasSpy:!!spyOpen};
+  // Adjustments effective by today whose session has no plotted row yet (e.g. before the open).
+  if(pend.length){var left=pend.filter(function(a){return a.date<=A.today});if(left.length)step(A.today)}
+  return {pts:pts,hasSpy:!!spyOpen,spyCapC:spyCapC};
+
 }
 var RANGES={'1W':7,'1M':31,'3M':92,'All':0};
 function inRange(pts){
@@ -461,9 +485,10 @@ function heroHtml(d,A,now,n,k){
     h+=chartSvg(R,S.hasSpy,A.startC);
     h+='<div class="ranges" data-testid="ranges">'+Object.keys(RANGES).map(function(key){return '<button type="button" data-range="'+key+'" class="'+((state.range||'All')===key?'on':'')+'">'+key+'</button>'}).join('')+'</div>';
   }
-  var deskP=r0.v?rN.v/r0.v-1:0,spyOk=S.hasSpy&&r0.spy!=null&&rN.spy!=null&&showChart,spyP=spyOk?rN.spy/r0.spy-1:null;
+  var rngAdjC=0;R.forEach(function(p,i){if(i>0&&p.adj)rngAdjC+=p.v-R[i-1].v});
+  var deskP=r0.v?(rN.v-r0.v-rngAdjC)/r0.v:0,spyOk=S.hasSpy&&r0.spy!=null&&rN.spy!=null&&showChart,spyP=spyOk?(rN.spy-r0.spy-rngAdjC)/r0.spy:null;
   h+='<div class="grid">';
-  h+='<div class="kv"><div class="k"><span class="lg"></span>Paper desk</div><div class="v '+(showChart?cls(rN.v-r0.v):'')+'" data-testid="desk-pct">'+pctS(deskP)+'</div><div class="s">'+mm(rN.v)+'</div></div>';
+  h+='<div class="kv"><div class="k"><span class="lg"></span>Paper desk</div><div class="v '+(showChart?cls(rN.v-r0.v):'')+'" data-testid="desk-pct">'+pctS(deskP)+'</div><div class="s">'+mm(rN.v)+(rngAdjC?' · excl. capital '+usd(rngAdjC,true):'')+'</div></div>';
   h+='<div class="kv"><div class="k"><span class="lg spy"></span>S&amp;P 500 (SPY)</div>'+(spyOk?'<div class="v '+cls(rN.spy-r0.spy)+'" data-testid="spy-pct">'+pctS(spyP)+'</div><div class="s">'+mm(Math.round(rN.spy))+'</div>':'<div class="v" data-testid="spy-pct">—</div><div class="s">'+(A.rows.length?'No SPY prices in the ledger yet':'Starts with the first session')+'</div>')+'</div>';
   if(spyOk){var diff=(deskP-spyP)*100;h+='<div class="vs wide '+(diff>=0?'pos':'neg')+'" style="grid-column:1/3;margin-top:0" data-testid="vs-spy">'+(diff>=0?'Ahead of':'Behind')+' the S&amp;P 500 by '+Math.abs(diff).toFixed(2)+' pts</div>'}
   h+='<div class="kv"><div class="k">Realized equity</div><div class="v" data-testid="equity">'+mm(A.eqC)+'</div></div>';
@@ -473,7 +498,11 @@ function heroHtml(d,A,now,n,k){
   else h+='<div class="kv wide" data-testid="open"><div class="k">Open position</div><div class="v flat">Flat</div></div>';
   h+='</div>';
   h+='<details class="how" id="how"'+(state.howOpen?' open':'')+'><summary>How these numbers work</summary><div class="small">';
-  h+='<p data-testid="pnl" class="'+cls(A.realC)+'">'+usd(A.realC,true)+' ('+(A.realC>=0?'+':'−')+pct(Math.abs(A.realC)/A.startC,2)+') realized since start '+usd(A.startC)+'.</p>';
+  h+='<p data-testid="pnl" class="'+cls(A.realC)+'">'+usd(A.realC,true)+' ('+(A.realC>=0?'+':'−')+pct(Math.abs(A.realC)/A.startC,2)+') trading P&amp;L realized since start '+usd(A.startC)+'.</p>';
+  if(A.adj&&A.adj.length){
+    h+='<p data-testid="capital">Capital adjustments (not trading P&amp;L): '+A.adj.map(function(a){return usd(a.amtC,true)+' effective '+esc(a.date)}).join(', ')+'. Capital paid in '+usd(A.capInC)+'; realized equity '+mm(A.eqC)+' = capital paid in + trading P&amp;L.</p>';
+    h+='<p data-testid="capital-note">Capital adjustment recorded in <code>account.capital_adjustments</code> (Connor, 18 Dec 2026 09:29 Berlin: paper account to $20,000 from the 18 Dec 2026 session). Sessions from 2026-11-20 to 2026-12-17 keep the $1,000 starting capital. Position size = floor(realized equity ÷ entry price), so sizing uses $20,000 from the 18 Dec session. The chart shows the top-up as a step; the S&amp;P 500 line gets the same top-up on the same date so the comparison stays like-for-like. The Paper desk % excludes capital adjustments.</p>';
+  }
   h+='<p><b>Total value</b> = realized equity + unrealized P&amp;L of the open position at its latest mark. <b>Day change</b> = total value minus realized equity at the previous session close. <b>Paper desk</b> and <b>S&amp;P 500</b> tiles show the change over the selected range'+(showChart?'':' (from the start)')+'. Press and drag the chart to read any close.</p>';
   h+='<p><b>S&amp;P 500 (SPY)</b>: buy-and-hold of the starting capital from the first session’s <code>spy_open_ref</code>, valued at each <code>spy_close_ref</code> (<code>spy_mark</code> while a session is live); price return, fractional shares, no fees or dividends. These SPY fields are optional in the ledger; without them the tile shows —.</p>';
   h+='<p>'+rulesNote(d)+'</p></div></details>';
