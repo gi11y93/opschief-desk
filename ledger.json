@@ -5,7 +5,14 @@
         "starting_capital": 1000,
         "start_date": "2026-11-20",
         "currency": "USD",
-        "demo": false
+        "demo": false,
+        "capital_adjustments": [
+            {
+                "date": "2026-12-18",
+                "amount": 18944.17,
+                "note": "Connor 18 Dec 2026 09:29 Berlin: raise paper account equity to $20,000.00 from 2026-12-18 session onward (top-up of +$18,944.17 on $1,055.83 realized equity; prior 17 sessions keep $1,000 starting capital)."
+            }
+        ]
     },
     "rules": {
         "ticker": "PLTR",
@@ -24,7 +31,7 @@
         "sizing": "whole shares, floor(equity / entry price), long or short, no leverage",
         "hit_threshold": 0.01
     },
-    "updated_at": "2026-12-17T21:01:12Z",
+    "updated_at": "2026-12-18T08:33:18Z",
     "sessions": [
         {
             "date": "2026-11-20",
