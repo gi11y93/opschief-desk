@@ -31,7 +31,7 @@
         "sizing": "whole shares, floor(equity / entry price), long or short, no leverage",
         "hit_threshold": 0.01
     },
-    "updated_at": "2026-12-18T08:33:18Z",
+    "updated_at": "2026-12-18T14:26:54Z",
     "sessions": [
         {
             "date": "2026-11-20",
@@ -372,6 +372,17 @@
             "exit_time": "2026-12-17T20:52:00Z",
             "fees": 0,
             "pnl": 31.75
+        },
+        {
+            "date": "2026-12-18",
+            "ticker": "PLTR",
+            "calls": {
+                "FOUNDRY": "DOWN",
+                "JACK": "DOWN"
+            },
+            "calls_locked_at": "2026-12-18T09:42:00Z",
+            "action": "SHORT",
+            "status": "PENDING"
         }
     ]
 }
