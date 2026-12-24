@@ -31,7 +31,7 @@
         "sizing": "whole shares, floor(equity / entry price), long or short, no leverage",
         "hit_threshold": 0.01
     },
-    "updated_at": "2026-12-24T17:36:17Z",
+    "updated_at": "2026-12-24T17:54:47Z",
     "sessions": [
         {
             "date": "2026-11-20",
@@ -490,7 +490,7 @@
             },
             "calls_locked_at": "2026-12-24T09:40:00Z",
             "action": "LONG",
-            "status": "OPEN",
+            "status": "CLOSED",
             "exit_time_et": "12:52",
             "open_ref": 208.98,
             "open_cross_px": 207.58,
@@ -502,9 +502,12 @@
             "shares": 90,
             "entry_price": 208.99,
             "entry_time": "2026-12-24T14:32:00Z",
-            "mark": 207.97,
-            "mark_time": "2026-12-24T17:36:00Z",
-            "spy_mark": 739.81
+            "close_ref": 208.25,
+            "spy_close_ref": 739.39,
+            "exit_price": 208.24,
+            "exit_time": "2026-12-24T17:52:00Z",
+            "fees": 0,
+            "pnl": -67.5
         }
     ]
 }
