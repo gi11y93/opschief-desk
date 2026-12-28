@@ -31,7 +31,7 @@
         "sizing": "whole shares, floor(equity / entry price), long or short, no leverage",
         "hit_threshold": 0.01
     },
-    "updated_at": "2026-12-28T14:25:23Z",
+    "updated_at": "2026-12-28T14:34:01Z",
     "sessions": [
         {
             "date": "2026-11-20",
@@ -518,7 +518,17 @@
             },
             "calls_locked_at": "2026-12-28T10:41:00Z",
             "action": "SHORT",
-            "status": "PENDING"
+            "status": "OPEN",
+            "open_ref": 205.48,
+            "open_cross_px": 205.43,
+            "open_cross_source": "Yahoo Finance daily bar Open (query1.finance.yahoo.com/v8/finance/chart/PLTR, interval=1d)",
+            "bid_0932": "UNKNOWN",
+            "ask_0932": "UNKNOWN",
+            "quote_0932_note": "UNKNOWN: no free source gives a historical NBBO for a past 09:32 ET on this box. Nasdaq.com and Yahoo free endpoints show only the current quote; paid tick/quote history (e.g. Databento, Polygon) is not set up. No quote invented.",
+            "spy_open_ref": 737.31,
+            "shares": 91,
+            "entry_price": 205.47,
+            "entry_time": "2026-12-28T14:32:00Z"
         }
     ]
 }
