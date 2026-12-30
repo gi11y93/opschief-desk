@@ -31,7 +31,7 @@
         "sizing": "whole shares, floor(equity / entry price), long or short, no leverage",
         "hit_threshold": 0.01
     },
-    "updated_at": "2026-12-30T20:06:51Z",
+    "updated_at": "2026-12-30T20:54:28Z",
     "sessions": [
         {
             "date": "2026-11-20",
@@ -572,7 +572,7 @@
             },
             "calls_locked_at": "2026-12-30T09:45:00Z",
             "action": "LONG",
-            "status": "OPEN",
+            "status": "CLOSED",
             "open_ref": 211.39,
             "open_cross_px": 210.253,
             "open_cross_source": "Yahoo Finance daily bar Open (query1.finance.yahoo.com/v8/finance/chart/PLTR, interval=1d)",
@@ -583,9 +583,12 @@
             "shares": 88,
             "entry_price": 211.4,
             "entry_time": "2026-12-30T14:32:00Z",
-            "mark": 209.99,
-            "mark_time": "2026-12-30T20:06:00Z",
-            "spy_mark": 727.68
+            "close_ref": 212.68,
+            "spy_close_ref": 730.3,
+            "exit_price": 212.67,
+            "exit_time": "2026-12-30T20:52:00Z",
+            "fees": 0,
+            "pnl": 111.76
         }
     ]
 }
